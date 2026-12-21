@@ -148,19 +148,31 @@ df_explicit_na <- function(data,
 
     if (is.factor(xi) || is.character(xi)) {
       # Handle empty strings and NA values.
-      xi <- explicit_na(sas_na(xi), label = na_level)
+      if (is.character(xi)) {
+        # Same as explicit_na(sas_na(xi), label = na_level), evaluated on the distinct values only.
+        ux <- unique(xi)
+        miss <- is.na(ux) | ux == "" | grepl("^\\s+$", ux)
+        changed <- any(miss)
+        if (changed) xi[xi %in% ux[miss]] <- na_level
+        ux[miss] <- na_level
+        ux <- unique(ux)
+      } else {
+        xi <- explicit_na(sas_na(xi), label = na_level)
+        changed <- TRUE
+      }
 
       # Convert to factors if requested for the original type,
       # set na_level as the last value.
       if (do_char_conversion || do_logical_conversion || do_factor_conversion) {
         if (do_factor_conversion) {
           xi <- as.character(xi)
+          ux <- unique(xi)
         }
 
         sort_xi <- switch(factor_level_method,
-          "data" = unique(xi),
-          "sort_radix" = sort(unique(xi), method = "radix"),
-          sort(unique(xi))
+          "data" = ux,
+          "sort_radix" = sort(ux, method = "radix"),
+          sort(ux)
         )
 
         if (!is.null(factor_level_last_pattern)) {
@@ -169,14 +181,16 @@ df_explicit_na <- function(data,
         }
 
         levels_xi <- setdiff(sort_xi, na_level)
-        if (na_level %in% unique(xi)) {
+        if (na_level %in% ux) {
           levels_xi <- c(levels_xi, na_level)
         }
 
         xi <- factor(xi, levels = levels_xi)
+        changed <- TRUE
       }
 
-      data[, x] <- formatters::with_label(xi, label = xi_label)
+      # An unchanged column is not written back: the result would be the same object.
+      if (changed) data[[x]] <- formatters::with_label(xi, label = xi_label)
     }
   }
   data
